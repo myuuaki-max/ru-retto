@@ -1,0 +1,380 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ルーレット履歴分析</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;padding:20px;
+  background:#10151d;color:#edf2f7;
+  font-family:Arial,"Noto Sans JP",sans-serif;
+}
+.container{max-width:850px;margin:auto}
+h1{font-size:25px}
+h2{font-size:18px;margin-top:0}
+.panel{
+  background:#1b2532;border:1px solid #344256;
+  border-radius:12px;padding:18px;margin-bottom:16px;
+}
+.input-area{display:flex;gap:8px}
+input{
+  min-width:0;flex:1;padding:13px;
+  font-size:18px;background:#10151d;
+  border:1px solid #53647a;color:white;border-radius:8px;
+}
+button{
+  padding:11px 15px;border:0;border-radius:8px;
+  cursor:pointer;font-weight:bold;
+}
+.add{background:#3185e8;color:white}
+.reset{background:#a83c46;color:white}
+.sub{background:#34465c;color:white}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{
+  background:#111a25;padding:13px;border-radius:8px;
+}
+.stat-title{color:#aab9ca;font-size:13px}
+.stat-value{font-size:23px;font-weight:bold;margin:5px 0}
+.bar{height:12px;background:#344256;border-radius:10px;overflow:hidden;display:flex}
+.bar div{height:100%}
+.red{background:#df4545}
+.black{background:#080b10;border:1px solid #657080}
+.green{background:#20a66b}
+.blue{background:#398ce5}
+.orange{background:#d99a39}
+.purple{background:#9c76d4}
+.teal{background:#32aaa0}
+.history{
+  display:flex;flex-wrap:wrap;gap:7px;
+  max-height:300px;overflow-y:auto;
+}
+.ball{
+  width:38px;height:38px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:bold;font-size:14px;color:white;
+}
+.ball.red{background:#df4545}
+.ball.black{background:#080b10;border:1px solid #718096}
+.ball.green{background:#20a66b}
+.muted{color:#aab9ca;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:500px){
+  body{padding:10px}
+  .stats{grid-template-columns:1fr 1fr}
+  .input-area{flex-wrap:wrap}
+  .input-area input{width:100%;flex:auto}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>🎰 ルーレット履歴分析</h1>
+
+<div class="panel">
+  <h2>数字を入力</h2>
+  <div class="input-area">
+    <input id="number" type="number" min="0" max="36"
+      step="1" placeholder="0～36">
+    <button class="add" onclick="addNumber()">追加</button>
+  </div>
+  <p class="muted" id="message">最大1,000件まで記録できます。</p>
+  <div class="actions">
+    <button class="sub" onclick="undo()">1件取り消し</button>
+    <button class="reset" onclick="resetData()">全リセット</button>
+  </div>
+  <p id="count">記録数：0 / 1,000</p>
+</div>
+
+<div class="panel">
+  <h2>① 赤・黒・0 の割合</h2>
+  <div class="bar" id="colorBar"></div>
+  <div class="stats" id="colorStats"></div>
+  <p class="muted">赤・黒の割合は0を除いた回数を分母にします。0は独立表示。</p>
+</div>
+
+<div class="panel">
+  <h2>② 偶数・奇数・0 の割合</h2>
+  <div class="bar" id="parityBar"></div>
+  <div class="stats" id="parityStats"></div>
+  <p class="muted">偶数・奇数の割合は0を除いた回数を分母にします。</p>
+</div>
+
+<div class="panel">
+  <h2>③ 1～18・19～36・0 の割合</h2>
+  <div class="bar" id="rangeBar"></div>
+  <div class="stats" id="rangeStats"></div>
+  <p class="muted">範囲の割合は0を除いた回数を分母にします。</p>
+</div>
+
+<div class="panel">
+  <h2>過去の履歴</h2>
+  <div class="actions" style="margin-bottom:12px">
+    <button class="sub" onclick="setFilter('all')">すべて</button>
+    <button class="sub" onclick="setFilter('red')">赤</button>
+    <button class="sub" onclick="setFilter('black')">黒</button>
+    <button class="sub" onclick="setFilter('green')">0</button>
+  </div>
+  <div class="history" id="history"></div>
+  <p class="muted" id="historyCount"></p>
+</div>
+
+<div class="panel">
+  <h2>データ管理</h2>
+  <div class="actions">
+    <button class="sub" onclick="exportCSV()">CSV書き出し</button>
+    <button class="sub" onclick="document.getElementById('csvFile').click()">CSV読み込み</button>
+    <input id="csvFile" type="file" accept=".csv,text/csv"
+      style="display:none" onchange="importCSV(event)">
+  </div>
+</div>
+
+</div>
+
+<script>
+const RED=[
+  1,3,5,7,9,12,14,16,18,
+  19,21,23,25,27,30,32,34,36
+];
+
+const BLACK=[
+  2,4,6,8,10,11,13,15,17,
+  20,22,24,26,28,29,31,33,35
+];
+
+let history=[];
+let filter="all";
+
+function getColor(n){
+  if(n===0)return "green";
+  return RED.includes(n)?"red":"black";
+}
+
+function percent(n,total){
+  return total===0?"0.0%":
+    (n/total*100).toFixed(1)+"%";
+}
+
+function load(){
+  try{
+    const saved=JSON.parse(
+      localStorage.getItem("roulette_history_v2")||"[]"
+    );
+    if(Array.isArray(saved)){
+      history=saved.filter(
+        n=>Number.isInteger(n)&&n>=0&&n<=36
+      ).slice(0,1000);
+    }
+  }catch(e){
+    history=[];
+  }
+  render();
+}
+
+function save(){
+  localStorage.setItem(
+    "roulette_history_v2",
+    JSON.stringify(history)
+  );
+}
+
+function addNumber(){
+  const input=document.getElementById("number");
+  const n=Number(input.value);
+
+  if(input.value.trim()===""||
+     !Number.isInteger(n)||n<0||n>36){
+    message("0～36の整数を入力してください");
+    return;
+  }
+
+  if(history.length>=1000){
+    message("1,000件に達しています");
+    return;
+  }
+
+  history.push(n);
+  save();
+  input.value="";
+  message(n+" を追加しました");
+  render();
+  input.focus();
+}
+
+function undo(){
+  if(history.length===0)return;
+  history.pop();
+  save();
+  render();
+  message("最後の1件を取り消しました");
+}
+
+function resetData(){
+  if(!confirm("すべての履歴を削除しますか？"))return;
+  history=[];
+  save();
+  render();
+  message("データをリセットしました");
+}
+
+function message(text){
+  document.getElementById("message").textContent=text;
+}
+
+function setFilter(value){
+  filter=value;
+  renderHistory();
+}
+
+function showStats(id,items){
+  document.getElementById(id).innerHTML=
+    items.map(x=>`
+      <div class="stat">
+        <div class="stat-title">${x.name}</div>
+        <div class="stat-value">${x.count}回</div>
+        <div>${percent(x.count,x.denominator)}</div>
+      </div>
+    `).join("");
+}
+
+function showBar(id,items){
+  const total=items.reduce((s,x)=>s+x.count,0);
+  document.getElementById(id).innerHTML=
+    items.map(x=>`
+      <div class="${x.color}" style="width:${
+        total?x.count/total*100:0
+      }%"></div>
+    `).join("");
+}
+
+function render(){
+  const total=history.length;
+  const nonZero=history.filter(n=>n!==0);
+  const zero=history.filter(n=>n===0).length;
+
+  document.getElementById("count").textContent=
+    `記録数：${total} / 1,000`;
+
+  // 色
+  const red=history.filter(n=>getColor(n)==="red").length;
+  const black=history.filter(n=>getColor(n)==="black").length;
+
+  showStats("colorStats",[
+    {name:"🔴 赤",count:red,denominator:nonZero.length},
+    {name:"⚫ 黒",count:black,denominator:nonZero.length},
+    {name:"🟢 0（緑）",count:zero,denominator:total}
+  ]);
+
+  showBar("colorBar",[
+    {count:red,color:"red"},
+    {count:black,color:"black"},
+    {count:zero,color:"green"}
+  ]);
+
+  // 偶数・奇数
+  const even=nonZero.filter(n=>n%2===0).length;
+  const odd=nonZero.filter(n=>n%2===1).length;
+
+  showStats("parityStats",[
+    {name:"偶数",count:even,denominator:nonZero.length},
+    {name:"奇数",count:odd,denominator:nonZero.length},
+    {name:"0（緑）",count:zero,denominator:total}
+  ]);
+
+  showBar("parityBar",[
+    {count:even,color:"blue"},
+    {count:odd,color:"orange"},
+    {count:zero,color:"green"}
+  ]);
+
+  // 1～18、19～36
+  const low=nonZero.filter(n=>n>=1&&n<=18).length;
+  const high=nonZero.filter(n=>n>=19&&n<=36).length;
+
+  showStats("rangeStats",[
+    {name:"1～18",count:low,denominator:nonZero.length},
+    {name:"19～36",count:high,denominator:nonZero.length},
+    {name:"0（緑）",count:zero,denominator:total}
+  ]);
+
+  showBar("rangeBar",[
+    {count:low,color:"purple"},
+    {count:high,color:"teal"},
+    {count:zero,color:"green"}
+  ]);
+
+  renderHistory();
+}
+
+function renderHistory(){
+  const filtered=history.map((n,i)=>({n,i}))
+    .filter(x=>filter==="all"||getColor(x.n)===filter)
+    .reverse();
+
+  document.getElementById("history").innerHTML=
+    filtered.map(x=>`
+      <div class="ball ${getColor(x.n)}"
+        title="${x.i+1}回目">${x.n}</div>
+    `).join("");
+
+  document.getElementById("historyCount").textContent=
+    `表示：${filtered.length}件（新しい順）`;
+}
+
+function exportCSV(){
+  const csv="number\n"+history.join("\n");
+  const blob=new Blob(["\uFEFF"+csv],{
+    type:"text/csv;charset=utf-8"
+  });
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="roulette_history.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importCSV(event){
+  const file=event.target.files[0];
+  if(!file)return;
+
+  const reader=new FileReader();
+  reader.onload=()=>{
+    const values=reader.result.split(/[\r\n,;\t]+/)
+      .map(s=>s.trim())
+      .filter(s=>/^\d+$/.test(s))
+      .map(Number);
+
+    if(values.length===0||
+       values.length>1000||
+       values.some(n=>n<0||n>36)){
+      alert("CSVの内容または件数が不正です");
+      return;
+    }
+
+    if(!confirm(values.length+
+      "件を読み込みます。現在の履歴は置き換わります。")){
+      return;
+    }
+
+    history=values;
+    save();
+    render();
+    message(values.length+"件を読み込みました");
+  };
+  reader.readAsText(file);
+  event.target.value="";
+}
+
+document.getElementById("number")
+  .addEventListener("keydown",e=>{
+    if(e.key==="Enter")addNumber();
+  });
+
+load();
+</script>
+</body>
+</html>
