@@ -90,6 +90,18 @@ button{
 </div>
 
 <div class="panel">
+  <h2>過去の履歴</h2>
+  <div class="actions" style="margin-bottom:12px">
+    <button class="sub" onclick="setFilter('all')">すべて</button>
+    <button class="sub" onclick="setFilter('red')">赤</button>
+    <button class="sub" onclick="setFilter('black')">黒</button>
+    <button class="sub" onclick="setFilter('green')">0</button>
+  </div>
+  <div class="history" id="history"></div>
+  <p class="muted" id="historyCount"></p>
+</div>
+  
+<div class="panel">
   <h2>① 赤・黒・0 の割合</h2>
   <div class="bar" id="colorBar"></div>
   <div class="stats" id="colorStats"></div>
@@ -108,18 +120,6 @@ button{
   <div class="bar" id="rangeBar"></div>
   <div class="stats" id="rangeStats"></div>
   <p class="muted">範囲の割合は0を除いた回数を分母にします。</p>
-</div>
-
-<div class="panel">
-  <h2>過去の履歴</h2>
-  <div class="actions" style="margin-bottom:12px">
-    <button class="sub" onclick="setFilter('all')">すべて</button>
-    <button class="sub" onclick="setFilter('red')">赤</button>
-    <button class="sub" onclick="setFilter('black')">黒</button>
-    <button class="sub" onclick="setFilter('green')">0</button>
-  </div>
-  <div class="history" id="history"></div>
-  <p class="muted" id="historyCount"></p>
 </div>
 
 <div class="panel">
