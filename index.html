@@ -90,17 +90,18 @@ button{
 </div>
 
 <div class="panel">
-  <h2>過去の履歴</h2>
+  <h2 id="historyTitle">過去の履歴</h2>
   <div class="actions" style="margin-bottom:12px">
     <button class="sub" onclick="setFilter('all')">すべて</button>
     <button class="sub" onclick="setFilter('red')">赤</button>
     <button class="sub" onclick="setFilter('black')">黒</button>
     <button class="sub" onclick="setFilter('green')">0</button>
+    <button class="sub" id="missingToggle" onclick="toggleMissing()">一度も出ていない数字</button>
   </div>
   <div class="history" id="history"></div>
   <p class="muted" id="historyCount"></p>
 </div>
-  
+
 <div class="panel">
   <h2>① 赤・黒・0 の割合</h2>
   <div class="bar" id="colorBar"></div>
@@ -121,6 +122,8 @@ button{
   <div class="stats" id="rangeStats"></div>
   <p class="muted">範囲の割合は0を除いた回数を分母にします。</p>
 </div>
+
+
 
 <div class="panel">
   <h2>データ管理</h2>
@@ -147,6 +150,7 @@ const BLACK=[
 
 let history=[];
 let filter="all";
+let showingMissing=false;
 
 function getColor(n){
   if(n===0)return "green";
@@ -226,6 +230,15 @@ function message(text){
 
 function setFilter(value){
   filter=value;
+  renderHistory();
+}
+
+function toggleMissing(){
+  showingMissing=!showingMissing;
+  document.getElementById("historyTitle").textContent=
+    showingMissing?"一度も出ていない数字":"過去の履歴";
+  document.getElementById("missingToggle").textContent=
+    showingMissing?"過去の履歴に戻る":"一度も出ていない数字";
   renderHistory();
 }
 
@@ -310,18 +323,29 @@ function render(){
 }
 
 function renderHistory(){
-  const filtered=history.map((n,i)=>({n,i}))
-    .filter(x=>filter==="all"||getColor(x.n)===filter)
-    .reverse();
+  let filtered;
+
+  if(showingMissing){
+    // 0～36のうち、履歴に一度も記録されていない数字
+    filtered=Array.from({length:37},(_,n)=>({n}))
+      .filter(x=>!history.includes(x.n))
+      .filter(x=>filter==="all"||getColor(x.n)===filter);
+  }else{
+    filtered=history.map((n,i)=>({n,i}))
+      .filter(x=>filter==="all"||getColor(x.n)===filter)
+      .reverse();
+  }
 
   document.getElementById("history").innerHTML=
     filtered.map(x=>`
       <div class="ball ${getColor(x.n)}"
-        title="${x.i+1}回目">${x.n}</div>
+        title="${showingMissing?"未出現":(x.i+1)+"回目"}">${x.n}</div>
     `).join("");
 
   document.getElementById("historyCount").textContent=
-    `表示：${filtered.length}件（新しい順）`;
+    showingMissing
+      ? `未出現：${filtered.length}個`
+      : `表示：${filtered.length}件（新しい順）`;
 }
 
 function exportCSV(){
